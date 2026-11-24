@@ -215,6 +215,7 @@ fn write_theme_section(out: &mut String) {
          | `user_bg` | Full-width background behind your messages | none |\n\
          | `diff_old_sign`, `diff_new_sign` | Diff signs | `diff_old`, `diff_new` |\n\
          | `diff_old_line_nr`, `diff_new_line_nr` | Diff gutters | `diff_line_nr` |\n\n\
+
          ```toml\n\
          # themes/<name>.toml\n\
          [ui]\n\
@@ -222,7 +223,7 @@ fn write_theme_section(out: &mut String) {
          user_text = {{ fg = \"foreground\" }}\n\
          user_bg = {{ bg = \"#1d2021\" }}\n\
          ```\n\n\
-         `user` is the `you> ` prefix. `cursor` colors the caret in pickers, \
+         `user` is the `❯` marker. `cursor` colors the caret in pickers, \
          while the chat input uses your terminal's own cursor.\n"
     )
     .unwrap();

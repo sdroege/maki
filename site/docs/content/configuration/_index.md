@@ -112,7 +112,7 @@ user_text = { fg = "foreground" }
 user_bg = { bg = "#1d2021" }
 ```
 
-`user` is the `you> ` prefix. `cursor` colors the caret in pickers, while the chat input uses your terminal's own cursor.
+`user` is the `❯` marker. `cursor` colors the caret in pickers, while the chat input uses your terminal's own cursor.
 
 A color can be a hex value, a number from `0` to `255` for a palette entry, or one of these names: `default`, `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `gray`, `light-red`, `light-green`, `light-yellow`, `light-blue`, `light-magenta`, `light-cyan`, `light-gray`, and `white`. `default` is the terminal default. Names and numbers follow the palette your terminal defines, so they stay correct where hex colors do not, such as nested tmux over SSH.
 
