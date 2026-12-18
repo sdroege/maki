@@ -8,6 +8,7 @@ local MODELS_PATH = "/models"
 -- "no allowance to show", not an error.
 local SUBSCRIPTION_PATH = "/billing/subscription"
 local BUDGET_PATH = "/billing/budget"
+local SPENDING_LIMITS_PATH = "/billing/spending-limits/me"
 
 -- Rows whose cards publish an effort ladder wider than the provider default,
 -- as the API answers when asked: medium is refused outside Large 4, and the
@@ -35,10 +36,10 @@ local function plan_name(subscription)
   return type(name) == "string" and name or nil
 end
 
--- The monthly Vibe Code allowance. A budget of zero or less is no allowance,
--- and past 100% is billed instead of paused when pay-as-you-go is on.
+-- The monthly API allowance for studio keys. A budget of zero or less is no
+-- allowance, and past 100% is billed instead of paused when pay-as-you-go is on.
 local function budget_limit(budget)
-  local detail = budget and budget.vibe_budget
+  local detail = budget and budget.api_budget
   if type(detail) ~= "table" then
     return nil
   end
@@ -51,13 +52,89 @@ local function budget_limit(budget)
   if reset ~= nil and type(reset) ~= "string" then
     reset = nil
   end
+  local currency = detail.currency
+  if currency ~= nil and type(currency) ~= "string" then
+    currency = nil
+  end
   local payg = detail.payg_enabled == true
+  local used = initial * percentage / 100
+  local amount_detail
+  if currency then
+    amount_detail = string.format("%.2f / %.2f %s", used, initial, currency)
+  else
+    amount_detail = string.format("%.2f / %.2f", used, initial)
+  end
+  local detail_parts = { amount_detail }
+  if payg then
+    table.insert(detail_parts, "PAYG on")
+  end
   return {
-    label = "Monthly Vibe Code allowance",
+    label = "Monthly API allowance",
     percentage = math.clamp(math.floor(percentage), 0, 100),
     reset_at = reset,
-    detail = payg and "past 100% is billed (PAYG)" or nil,
+    detail = table.concat(detail_parts, ", "),
   }
+end
+
+-- Per-key spending limits from `/billing/spending-limits/me`. Each limit has a
+-- period (day, week, month, ...) and a product scope (api, all, ...). We show
+-- the ones that gate API access.
+local function spending_limits(limits_body)
+  local out = {}
+  if type(limits_body) ~= "table" or type(limits_body.api_keys) ~= "table" then
+    return out
+  end
+  for _, key in ipairs(limits_body.api_keys) do
+    if type(key) == "table" and type(key.limits) == "table" then
+      for _, lim in ipairs(key.limits) do
+        if type(lim) == "table" then
+          local amount = parse.as_f64(lim.amount)
+          local used = parse.as_f64(lim.used)
+          local period = lim.period
+          local product = lim.product
+          if amount ~= nil and amount > 0 and used ~= nil and type(period) == "string" and type(product) == "string" then
+            if product == "api" or product == "all" then
+              local percentage = used / amount * 100
+              local currency = lim.currency
+              if currency ~= nil and type(currency) ~= "string" then
+                currency = nil
+              end
+              local reset = lim.resets_at
+              if reset ~= nil and type(reset) ~= "string" then
+                reset = nil
+              end
+              local label
+              if period == "day" then
+                label = "Daily API limit"
+              elseif period == "week" then
+                label = "Weekly API limit"
+              elseif period == "month" then
+                label = "Monthly API limit"
+              else
+                label = string.format("%s API limit", period)
+              end
+              local detail
+              if currency then
+                detail = string.format("%.2f / %.2f %s", used, amount, currency)
+              else
+                detail = string.format("%.2f / %.2f", used, amount)
+              end
+              if lim.reached == true then
+                detail = detail .. " (reached)"
+              end
+              table.insert(out, {
+                label = label,
+                percentage = math.clamp(math.floor(percentage), 0, 100),
+                reset_at = reset,
+                detail = detail,
+              })
+            end
+          end
+        end
+      end
+    end
+  end
+  return out
 end
 
 -- Mistral takes reasoning back as a `thinking` part at the front of the
@@ -127,7 +204,7 @@ maki.provider.register({
   context_window = 128000,
   aperture = { path_prefix = "/v1" },
   docs = {
-    features = "`/usage` shows the plan and the monthly Vibe Code allowance. The allowance shows only when the key has the `see_org_inference_usage` permission",
+    features = "`/usage` shows the plan, the monthly API allowance, and per-key spending limits. Budget and limits show only when the key has the `see_org_inference_usage` permission",
   },
   models = {
     {
@@ -217,11 +294,11 @@ maki.provider.register({
     return parse.models(body, parse_model)
   end,
 
-  -- The plan and the monthly Vibe Code allowance, read in one round trip:
-  -- neither needs the other's answer. A failed subscription is the hook's
-  -- error: the key is refused. The budget is optional, though: a key without
-  -- the usage permission, or a self-hosted platform without billing, answers
-  -- without it.
+  -- The plan, the monthly API allowance, and per-key spending limits, read in
+  -- one round trip. Neither needs another's answer. A failed subscription is
+  -- the hook's error: the key is refused. The budget and spending limits are
+  -- optional: a key without the usage permission, or a self-hosted platform
+  -- without billing, answers without them.
   fetch_usage = function(ctx)
     -- gather keeps only each child's first return value, so a child answers
     -- with a single table rather than a (body, err) pair.
@@ -234,11 +311,15 @@ maki.provider.register({
         local body, err = ctx.get_json(BUDGET_PATH)
         return { body = body, err = err }
       end,
+      function()
+        local body, err = ctx.get_json(SPENDING_LIMITS_PATH)
+        return { body = body, err = err }
+      end,
     })
     local function unwrap(result)
       return result.ok and result.value or { err = result.err }
     end
-    local subscription, budget = unwrap(results[1]), unwrap(results[2])
+    local subscription, budget, spending = unwrap(results[1]), unwrap(results[2]), unwrap(results[3])
     if subscription.err then
       return nil, subscription.err
     end
@@ -246,6 +327,11 @@ maki.provider.register({
     if type(budget.body) == "table" then
       local limit = budget_limit(budget.body)
       if limit then
+        table.insert(limits, limit)
+      end
+    end
+    if type(spending.body) == "table" then
+      for _, limit in ipairs(spending_limits(spending.body)) do
         table.insert(limits, limit)
       end
     end
