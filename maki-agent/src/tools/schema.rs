@@ -290,7 +290,7 @@ fn build_schema(v: &Value) -> Result<&'static ParamSchema, String> {
         // failure here would newly refuse a plugin that used to load and take
         // all of its tools, commands and hooks with it. We keep the old "any
         // value" answer in that case, which is never worse than before.
-        None if v.get("properties").is_some_and(Value::is_object) => {
+        None if v.get("properties").is_some_and(|p| p.is_object() || p.is_array()) => {
             parse_object_schema(v, description).unwrap_or_else(|error| {
                 warn!(
                     error,
@@ -305,52 +305,95 @@ fn build_schema(v: &Value) -> Result<&'static ParamSchema, String> {
     Ok(Box::leak(Box::new(schema)))
 }
 
+// Property order in the schema sent to the model matters. Constrained decoding
+// engines build grammars from the schema and can produce malformed tool calls
+// when properties appear in unexpected orders. Lua tables with string keys do
+// not preserve insertion order during iteration, so the array form
+// (`{ name = "key", ... }`) is the only way to guarantee the plugin author's
+// intended order reaches the model. The map form is still accepted for
+// backwards compatibility.
 fn parse_object_schema(v: &Value, description: &'static str) -> Result<ParamSchema, String> {
-    let props_map = v
-        .get("properties")
-        .and_then(|p| p.as_object())
-        .ok_or("object schema missing properties")?;
     let required: Vec<&str> = v
         .get("required")
         .and_then(|r| r.as_array())
         .map(|arr| arr.iter().filter_map(|x| x.as_str()).collect())
         .unwrap_or_default();
+
+    let props_value = v
+        .get("properties")
+        .ok_or("object schema missing properties")?;
+
+    // Properties can be a map (old API, order not guaranteed by Lua) or an
+    // array of {name, ...schema} (new API, order preserved). The array form
+    // is preferred because Lua tables with string keys do not preserve
+    // insertion order when iterated via pairs().
     let properties: &'static [Property] = Box::leak(
-        props_map
-            .iter()
-            .map(|(name, sub)| -> Result<Property, String> {
-                let inline_required = sub
-                    .get("required")
-                    .and_then(|r| r.as_bool())
-                    .unwrap_or(false);
-                let static_schema: &'static ParamSchema = build_schema(sub)?;
-                let is_required = inline_required || required.contains(&name.as_str());
-                let aliases: &'static [&'static str] = match sub.get("alias") {
-                    Some(Value::String(s)) => Box::leak(Box::new([leak(s)])),
-                    Some(Value::Array(arr)) => Box::leak(
-                        arr.iter()
-                            .filter_map(|v| v.as_str())
-                            .map(leak)
-                            .collect::<Vec<_>>()
-                            .into_boxed_slice(),
-                    ),
-                    _ => &[],
-                };
-                Ok((
-                    leak(name),
-                    static_schema,
-                    is_required,
-                    aliases,
-                    leaked_field(sub, "hint"),
-                ))
-            })
-            .collect::<Result<Vec<_>, _>>()?
-            .into_boxed_slice(),
+        if let Some(props_map) = props_value.as_object() {
+            props_map
+                .iter()
+                .map(|(name, sub)| -> Result<Property, String> {
+                    build_property(name, sub, &required)
+                })
+                .collect::<Result<Vec<_>, _>>()?
+                .into_boxed_slice()
+        } else if let Some(props_arr) = props_value.as_array() {
+            props_arr
+                .iter()
+                .enumerate()
+                .map(|(idx, item)| -> Result<Property, String> {
+                    let obj = item
+                        .as_object()
+                        .ok_or(format!("properties[{idx}] must be an object"))?;
+                    let name = obj
+                        .get("name")
+                        .and_then(|n| n.as_str())
+                        .ok_or(format!("properties[{idx}].name must be a string"))?;
+                    // Remove the `name` field before building the sub-schema.
+                    let mut sub = obj.clone();
+                    sub.remove("name");
+                    build_property(name, &Value::Object(sub), &required)
+                })
+                .collect::<Result<Vec<_>, _>>()?
+                .into_boxed_slice()
+        } else {
+            return Err("object schema properties must be an object or an array".into());
+        },
     );
     Ok(ParamSchema::Object {
         properties,
         description,
     })
+}
+
+fn build_property(
+    name: &str,
+    sub: &Value,
+    required: &[&str],
+) -> Result<Property, String> {
+    let inline_required = sub
+        .get("required")
+        .and_then(|r| r.as_bool())
+        .unwrap_or(false);
+    let static_schema: &'static ParamSchema = build_schema(sub)?;
+    let is_required = inline_required || required.contains(&name);
+    let aliases: &'static [&'static str] = match sub.get("alias") {
+        Some(Value::String(s)) => Box::leak(Box::new([leak(s)])),
+        Some(Value::Array(arr)) => Box::leak(
+            arr.iter()
+                .filter_map(|v| v.as_str())
+                .map(leak)
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+        ),
+        _ => &[],
+    };
+    Ok((
+        leak(name),
+        static_schema,
+        is_required,
+        aliases,
+        leaked_field(sub, "hint"),
+    ))
 }
 
 #[derive(Debug, Clone)]
@@ -1091,11 +1134,15 @@ fn first_item(tuple: Value) -> Value {
 }
 
 fn sanitize_required(map: &mut serde_json::Map<String, Value>) {
-    let prop_keys: HashSet<String> = map
-        .get("properties")
-        .and_then(|p| p.as_object())
-        .map(|p| p.keys().cloned().collect())
-        .unwrap_or_default();
+    let prop_keys: HashSet<String> = match map.get("properties") {
+        Some(Value::Object(p)) => p.keys().cloned().collect(),
+        Some(Value::Array(arr)) => arr
+            .iter()
+            .filter_map(|item| item.get("name").and_then(|n| n.as_str()))
+            .map(String::from)
+            .collect(),
+        _ => HashSet::new(),
+    };
 
     match map.get_mut("required") {
         Some(req_val) if req_val.is_object() => {
@@ -1983,5 +2030,57 @@ mod tests {
     fn sanitize_marks_propertyless_objects_open(input: Value, expected: Value) {
         let result = sanitize_tool_input_schema(input);
         assert_eq!(result, expected);
+    }
+
+    #[test]
+    fn array_properties_preserve_order() {
+        let schema = json!({
+            "type": "object",
+            "properties": [
+                {"name": "question", "type": "string"},
+                {"name": "header", "type": "string"},
+                {"name": "options", "type": "array", "items": {"type": "string"}},
+                {"name": "multiSelect", "type": "boolean"}
+            ],
+            "required": ["question"]
+        });
+        let param_schema = try_from_json(&schema).unwrap();
+        let json_schema = to_json_schema(param_schema);
+        let props = json_schema["properties"].as_object().unwrap();
+        let keys: Vec<&str> = props.keys().map(String::as_str).collect();
+        assert_eq!(
+            keys,
+            vec!["question", "header", "options", "multiSelect"],
+            "array-form properties must preserve their declared order"
+        );
+    }
+
+    #[test]
+    fn map_properties_still_work() {
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "question": {"type": "string"},
+                "header": {"type": "string"}
+            },
+            "required": ["question"]
+        });
+        let param_schema = try_from_json(&schema).unwrap();
+        let json_schema = to_json_schema(param_schema);
+        let props = json_schema["properties"].as_object().unwrap();
+        assert!(props.contains_key("question"));
+        assert!(props.contains_key("header"));
+    }
+
+    #[test]
+    fn array_properties_require_name_field() {
+        let schema = json!({
+            "type": "object",
+            "properties": [
+                {"type": "string"}
+            ]
+        });
+        let result = try_from_json(&schema);
+        assert!(result.is_err());
     }
 }

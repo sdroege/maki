@@ -197,14 +197,19 @@ pub(crate) struct BackgroundOnly {
 
 impl BackgroundOnly {
     fn from_spec(spec: &Table, schema: &Value) -> LuaResult<Self> {
-        let params = schema
-            .get("properties")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .filter(|(_, param)| param.get(NEEDS_BACKGROUND_KEY) == Some(&Value::Bool(true)))
-            .map(|(name, _)| name.clone())
-            .collect();
+        let params: Vec<String> = match schema.get("properties") {
+            Some(Value::Object(map)) => map
+                .iter()
+                .filter(|(_, param)| param.get(NEEDS_BACKGROUND_KEY) == Some(&Value::Bool(true)))
+                .map(|(name, _)| name.clone())
+                .collect(),
+            Some(Value::Array(arr)) => arr
+                .iter()
+                .filter(|item| item.get(NEEDS_BACKGROUND_KEY) == Some(&Value::Bool(true)))
+                .filter_map(|item| item.get("name").and_then(|n| n.as_str()).map(String::from))
+                .collect(),
+            _ => Vec::new(),
+        };
         Ok(Self {
             tool: spec_opt(spec, NEEDS_BACKGROUND_KEY, "a boolean")?.unwrap_or(false),
             params,
@@ -1554,14 +1559,23 @@ fn tool_entry_to_lua(lua: &Lua, entry: &RegisteredTool) -> LuaResult<Table> {
 /// background moves gets, leaves out. A tool that such a session never sees
 /// has none, since the whole tool is the condition.
 fn background_params(schema: &Value, offered: Option<Value>) -> Vec<String> {
-    let properties = |schema: &Value| schema.get("properties").and_then(Value::as_object).cloned();
-    let (Some(all), Some(offered)) = (properties(schema), offered.as_ref().and_then(properties))
-    else {
+    fn prop_names(schema: &Value) -> Vec<String> {
+        match schema.get("properties") {
+            Some(Value::Object(map)) => map.keys().cloned().collect(),
+            Some(Value::Array(arr)) => arr
+                .iter()
+                .filter_map(|item| item.get("name").and_then(|n| n.as_str()).map(String::from))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+    let Some(offered_val) = offered else {
         return Vec::new();
     };
-    all.keys()
-        .filter(|name| !offered.contains_key(*name))
-        .cloned()
+    let all = prop_names(schema);
+    let offered = prop_names(&offered_val);
+    all.into_iter()
+        .filter(|name| !offered.contains(name))
         .collect()
 }
 
@@ -1756,12 +1770,21 @@ fn spec_opt<T: mlua::FromLua>(spec: &Table, key: &str, expected: &str) -> LuaRes
 }
 
 fn check_schema_field(schema: &Value, key: &str, field: &str, expected: &str) -> LuaResult<()> {
-    let matches = schema
-        .get("properties")
-        .and_then(|p| p.get(field))
-        .and_then(|s| s.get("type"))
-        .and_then(|t| t.as_str())
-        .is_some_and(|t| t == expected);
+    let props = schema.get("properties");
+    let matches = match props {
+        Some(Value::Object(map)) => map
+            .get(field)
+            .and_then(|s| s.get("type"))
+            .and_then(|t| t.as_str())
+            .is_some_and(|t| t == expected),
+        Some(Value::Array(arr)) => arr
+            .iter()
+            .find(|item| item.get("name").and_then(|n| n.as_str()) == Some(field))
+            .and_then(|item| item.get("type"))
+            .and_then(|t| t.as_str())
+            .is_some_and(|t| t == expected),
+        _ => false,
+    };
     if matches {
         Ok(())
     } else {
