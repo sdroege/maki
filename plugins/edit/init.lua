@@ -272,30 +272,10 @@ maki.api.register_tool({
   schema = {
     type = "object",
     properties = {
-      path = {
-        type = "string",
-        description = "Absolute path to the file",
-        required = true,
-        alias = "file_path",
-      },
-      old_string = {
-        type = "string",
-        description = "Exact string to find (must match uniquely unless replace_all is true)",
-        required = true,
-        alias = "old",
-        hint = SEVERAL_EDITS_HINT,
-      },
-      new_string = {
-        type = "string",
-        description = "Replacement string",
-        required = true,
-        alias = "new",
-        hint = SEVERAL_EDITS_HINT,
-      },
-      replace_all = {
-        type = "boolean",
-        description = "Replace all occurrences (default false)",
-      },
+      { name = "path", type = "string", description = "Absolute path to the file", required = true, alias = "file_path" },
+      { name = "old_string", type = "string", description = "Exact string to find (must match uniquely unless replace_all is true)", required = true, alias = "old", hint = SEVERAL_EDITS_HINT },
+      { name = "new_string", type = "string", description = "Replacement string", required = true, alias = "new", hint = SEVERAL_EDITS_HINT },
+      { name = "replace_all", type = "boolean", description = "Replace all occurrences (default false)" },
     },
   },
 
@@ -338,36 +318,15 @@ register_tool_if(opts.multiedit, {
   schema = {
     type = "object",
     properties = {
-      path = {
-        type = "string",
-        description = "Absolute path to the file",
-        required = true,
-        alias = "file_path",
-      },
-      edits = {
-        type = "array",
-        description = "Array of edit operations to apply sequentially",
-        required = true,
-        items = {
-          type = "object",
-          properties = {
-            old_string = {
-              type = "string",
-              description = "Exact string to find",
-              required = true,
-            },
-            new_string = {
-              type = "string",
-              description = "Replacement string",
-              required = true,
-            },
-            replace_all = {
-              type = "boolean",
-              description = "Replace all occurrences (default false)",
-            },
-          },
+      { name = "path", type = "string", description = "Absolute path to the file", required = true, alias = "file_path" },
+      { name = "edits", type = "array", description = "Array of edit operations to apply sequentially", required = true, items = {
+        type = "object",
+        properties = {
+          { name = "old_string", type = "string", description = "Exact string to find", required = true },
+          { name = "new_string", type = "string", description = "Replacement string", required = true },
+          { name = "replace_all", type = "boolean", description = "Replace all occurrences (default false)" },
         },
-      },
+      } },
     },
   },
 
@@ -428,32 +387,11 @@ register_tool_if(opts.edit_lines, {
   schema = {
     type = "object",
     properties = {
-      path = {
-        type = "string",
-        description = "Absolute path to the file",
-        required = true,
-        alias = "file_path",
-      },
-      start = {
-        type = "integer",
-        description = "First line (1-indexed)",
-        required = true,
-      },
-      ["end"] = {
-        type = "integer",
-        description = "Last line, inclusive",
-        required = true,
-      },
-      expect = {
-        type = "string",
-        description = "Current text of line `start`, indentation optional",
-        required = true,
-      },
-      new_string = {
-        type = "string",
-        description = "Replacement text",
-        required = true,
-      },
+      { name = "path", type = "string", description = "Absolute path to the file", required = true, alias = "file_path" },
+      { name = "start", type = "integer", description = "First line (1-indexed)", required = true },
+      { name = "end", type = "integer", description = "Last line, inclusive", required = true },
+      { name = "expect", type = "string", description = "Current text of line `start`, indentation optional", required = true },
+      { name = "new_string", type = "string", description = "Replacement text", required = true },
     },
   },
 
@@ -487,22 +425,9 @@ register_tool_if(opts.insert_lines, {
   schema = {
     type = "object",
     properties = {
-      path = {
-        type = "string",
-        description = "Absolute path to the file",
-        required = true,
-        alias = "file_path",
-      },
-      line = {
-        type = "integer",
-        description = "Line number to insert after (1-indexed). Use 0 to insert at the top.",
-        required = true,
-      },
-      new_string = {
-        type = "string",
-        description = "Text to insert",
-        required = true,
-      },
+      { name = "path", type = "string", description = "Absolute path to the file", required = true, alias = "file_path" },
+      { name = "line", type = "integer", description = "Line number to insert after (1-indexed). Use 0 to insert at the top.", required = true },
+      { name = "new_string", type = "string", description = "Text to insert", required = true },
     },
   },
 

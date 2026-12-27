@@ -40,33 +40,22 @@ maki.api.register_tool({
     type = "object",
     required = { "questions" },
     properties = {
-      questions = {
-        type = "array",
-        description = "List of questions to ask the user",
-        accept_single = true,
+      { name = "questions", type = "array", description = "List of questions to ask the user", accept_single = true,
         items = {
           type = "object",
           required = { "question" },
           properties = {
-            question = { type = "string", description = "The question text" },
-            header = { type = "string", description = "Short tab header for the question" },
-            options = {
-              type = "array",
-              description = "List of predefined options",
-              items = {
-                type = "object",
-                required = { "label" },
-                properties = {
-                  label = { type = "string", description = "Option label" },
-                  description = { type = "string", description = "Option description" },
-                },
+            { name = "question", type = "string", description = "The question text" },
+            { name = "header", type = "string", description = "Short tab header for the question" },
+            { name = "options", type = "array", description = "List of predefined options", items = {
+              type = "object",
+              required = { "label" },
+              properties = {
+                { name = "label", type = "string", description = "Option label" },
+                { name = "description", type = "string", description = "Option description" },
               },
-            },
-            multiSelect = {
-              type = "boolean",
-              description = "Whether multiple options can be selected",
-              alias = "multiple",
-            },
+            } },
+            { name = "multiSelect", type = "boolean", description = "Whether multiple options can be selected", alias = "multiple" },
           },
         },
       },

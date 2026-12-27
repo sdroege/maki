@@ -241,24 +241,9 @@ maki.api.register_tool({
   schema = {
     type = "object",
     properties = {
-      path = {
-        type = "string",
-        description = "Absolute path to the file",
-        required = true,
-        alias = "file_path",
-      },
-      offset = {
-        type = "integer",
-        description = "Line number to start from (1-indexed). Use 1 for the top of the file, or the line number that grep or index gave. Negative counts from the end: -20 starts at the 20th line from the end.",
-        required = true,
-        hint = "Pass offset. Use offset=1 for the top of the file.",
-      },
-      limit = {
-        type = "integer",
-        description = "Max number of lines to read. Use 0 to read until end of file (capped at 2000 lines).",
-        required = true,
-        hint = "Pass limit. Use limit=0 to read the whole file, capped at 2000 lines.",
-      },
+      { name = "path", type = "string", description = "Absolute path to the file", required = true, alias = "file_path" },
+      { name = "offset", type = "integer", description = "Line number to start from (1-indexed). Use 1 for the top of the file, or the line number that grep or index gave. Negative counts from the end: -20 starts at the 20th line from the end.", required = true, hint = "Pass offset. Use offset=1 for the top of the file." },
+      { name = "limit", type = "integer", description = "Max number of lines to read. Use 0 to read until end of file (capped at 2000 lines).", required = true, hint = "Pass limit. Use limit=0 to read the whole file, capped at 2000 lines." },
     },
   },
 

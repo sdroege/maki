@@ -51,21 +51,9 @@ maki.api.register_tool({
   schema = {
     type = "object",
     properties = {
-      path = {
-        type = "string",
-        description = "Absolute path to the file",
-        required = true,
-        alias = "file_path",
-      },
-      content = {
-        type = "string",
-        description = "The complete file content to write",
-        required = true,
-      },
-      append = {
-        type = "boolean",
-        description = "Add content to the end of the file instead of replacing it",
-      },
+      { name = "path", type = "string", description = "Absolute path to the file", required = true, alias = "file_path" },
+      { name = "content", type = "string", description = "The complete file content to write", required = true },
+      { name = "append", type = "boolean", description = "Add content to the end of the file instead of replacing it" },
     },
   },
 

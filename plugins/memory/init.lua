@@ -212,34 +212,11 @@ maki.api.register_tool({
   schema = {
     type = "object",
     properties = {
-      command = {
-        type = "string",
-        enum = { "list", "read", "write", "append", "delete" },
-        hint = "memory has no search. Use list or read with tags to find an entry. To update it, use `append` or the `edit` tool on its file. `write` replaces the whole body and needs `force = true` on an existing memory.",
-        description = "- `list`: tag-grouped index, no bodies; optional `tags`.\n"
-          .. "- `read`: one body by `path`, or collated bodies by `tags`.\n"
-          .. "- `write`: create `path` with `content`, or replace its whole body and discard what was there. An existing note needs `force = true` to be replaced. Optional `tags`.\n"
-          .. "- `append`: add `content` to the end of `path`, creating it with `tags` when missing. Refused when the note would pass the read cap, condense it with `write` using `force = true`.\n"
-          .. "- `delete`: `path`.",
-        required = true,
-      },
-      path = {
-        type = "string",
-        description = "Relative path, e.g. 'architecture.md'.",
-      },
-      content = {
-        type = "string",
-        description = "Body for write or append. For `write` this is the whole note and everything not in it is discarded. Tags go in `tags`. Never include frontmatter.",
-      },
-      tags = {
-        type = "array",
-        items = { type = "string" },
-        description = "snake_case tags. Filter for list/read; assigned on write, or on append when the memory is new (defaults to the filename stem).",
-      },
-      force = {
-        type = "boolean",
-        description = "Replace an existing memory, discarding what it holds. Updates go through append or edit; force is for deliberate rewrites.",
-      },
+      { name = "command", type = "string", enum = { "list", "read", "write", "append", "delete" }, hint = "memory has no search. Use list or read with tags to find an entry. To update it, use `append` or the `edit` tool on its file. `write` replaces the whole body and needs `force = true` on an existing memory.", description = "- `list`: tag-grouped index, no bodies; optional `tags`.\n" .. "- `read`: one body by `path`, or collated bodies by `tags`.\n" .. "- `write`: create `path` with `content`, or replace its whole body and discard what was there. An existing note needs `force = true` to be replaced. Optional `tags`.\n" .. "- `append`: add `content` to the end of `path`, creating it with `tags` when missing. Refused when the note would pass the read cap, condense it with `write` using `force = true`.\n" .. "- `delete`: `path`.", required = true },
+      { name = "path", type = "string", description = "Relative path, e.g. 'architecture.md'." },
+      { name = "content", type = "string", description = "Body for write or append. For `write` this is the whole note and everything not in it is discarded. Tags go in `tags`. Never include frontmatter." },
+      { name = "tags", type = "array", items = { type = "string" }, description = "snake_case tags. Filter for list/read; assigned on write, or on append when the memory is new (defaults to the filename stem)." },
+      { name = "force", type = "boolean", description = "Replace an existing memory, discarding what it holds. Updates go through append or edit; force is for deliberate rewrites." },
     },
   },
 
